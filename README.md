@@ -51,12 +51,18 @@ fetchEcosystemDependents(name, [options]) => AsyncGenerator<EcosystemDependentsI
 * `maxAge` – _`number`_ – the maximum age of latest release to include
 * `maxPages` – _`number`_ – the maximum number of source pages to fetch (there are `perPage` items per page)
 * `minDownloadsLastMonth = 400` – _`number`_ – the minimum amount of downloads needed to be returned
+* `onProgress` – _`(progress: ProgressInfo) => void`_ – called immediately before each result is yielded. See [`ProgressInfo`](#progressinfo)
 * `perPage = 36` – _`number`_ – how many items per page to lookup
+* `skipList` – _`Set<string>`_ – package names to skip before metadata lookup (useful for resuming after interruption)
 * `skipPkg` – _`boolean`_ – when set skips resolving `package.json`
 
 #### Returns
 
 An [`AsyncGenerator`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/AsyncGenerator) that yields [`EcosystemDependentsItem`](#ecosystemdependentsitem) objects
+
+For an example of saving results and resuming, see [`examples/resume.js`](./examples/resume.js). Persist each yielded item before adding its name to a resume list; progress callbacks are not persistence checkpoints. Resuming starts again at page 1 and still downloads the listing pages, but avoids npm metadata lookups for skipped names. Previously saved entries are not refreshed or removed, and changes to the listing between runs can affect results. Use the same package and options when resuming.
+
+Listing errors, including exhausted retries for rate limits and server errors, can interrupt iteration. npm metadata lookup failures are logged and skipped, rather than causing iteration to fail; resuming a saved list may recover those packages, but a completed run does not guarantee a complete listing.
 
 ### fetchEcosystemPackage()
 
@@ -151,6 +157,21 @@ export interface EcosystemDependentsMeta extends DependentsMeta {
 ```ts
 export interface EcosystemDependentsItem extends DependentsItem, EcosystemDependentsMeta {}
 ```
+
+### ProgressInfo
+
+```ts
+export interface ProgressInfo {
+  page: number;
+  itemsProcessed: number;
+  currentPackage: string;
+}
+```
+
+Provided to the `onProgress` callback with:
+* `page` – the source page of the result; concurrent lookups can cause page numbers to arrive out of order
+* `itemsProcessed` – number of results delivered in this run, including the current result
+* `currentPackage` – the name of the result about to be yielded
 
 ## Similar modules
 
