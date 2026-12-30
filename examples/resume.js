@@ -24,34 +24,31 @@ if (!name) {
   process.exit(1);
 }
 
-const outputFile = `${name}-dependents.ndjson`;
+const outputFile = resumeFrom || `${encodeURIComponent(name)}-dependents.ndjson`;
 /** @type {Set<string>} */
-let skipList = new Set();
+const skipList = new Set();
 let processedCount = 0;
 
 // Load existing results if resuming
 if (resumeFrom) {
-  try {
-    const content = await readFile(resumeFrom, 'utf8');
-    const lines = content.trim().split('\n').filter(Boolean);
-
-    for (const line of lines) {
-      try {
-        /** @type {{ name: string }} */
-        const item = JSON.parse(line);
-        skipList.add(item.name);
-      } catch {
-        // Skip invalid lines
-      }
-    }
-
-    processedCount = skipList.size;
-    console.log(`Resuming from ${resumeFrom} with ${processedCount} packages already processed`);
-  } catch (err) {
-    console.error(`Could not read resume file: ${/** @type {Error} */ (err).message}`);
-    console.log('Starting fresh...');
-    skipList = new Set();
+  const content = await readFile(outputFile, 'utf8');
+  if (content && !content.endsWith('\n')) {
+    throw new Error('Resume file has an incomplete final line');
   }
+
+  for (const line of content.split('\n').filter(Boolean)) {
+    /** @type {unknown} */
+    const item = JSON.parse(line);
+    if (!item || typeof item !== 'object' || !('name' in item) || typeof item.name !== 'string' || !item.name) {
+      throw new Error('Resume file contains an invalid package');
+    }
+    skipList.add(item.name);
+  }
+
+  processedCount = skipList.size;
+  console.log(`Resuming from ${outputFile} with ${processedCount} packages already processed`);
+} else {
+  await writeFile(outputFile, '', { flag: 'wx' });
 }
 
 /** @type {import('../index.js').EcosystemDependentsOptions} */
@@ -72,12 +69,7 @@ const result = fetchEcosystemDependents(name, options);
 
 for await (const item of result) {
   // Write each item to file as we get it (incremental saving)
-  const line = JSON.stringify({
-    downloads: item.downloads,
-    name: item.name,
-    targetVersion: item.targetVersion,
-    description: item.pkg?.description,
-  }) + '\n';
+  const line = JSON.stringify(item) + '\n';
 
   await writeFile(outputFile, line, { flag: 'a' });
   processedCount++;

@@ -41,7 +41,8 @@
     "clean": "run-p clean:*",
     "prepare": "husky",
     "prepublishOnly": "run-s build",
-    "test": "run-s check"
+    "test:resume": "node --test test/*.spec.js",
+    "test": "run-s check test:resume"
   },
   "devDependencies": {
     "@types/node": "^20.16.5",
